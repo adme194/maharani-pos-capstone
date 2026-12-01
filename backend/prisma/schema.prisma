@@ -1,0 +1,146 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// 1. Akun Login Nyata (Owner & Kasir)
+model User {
+  id            Int         @id @default(autoincrement())
+  nama          String      @db.VarChar(100)
+  email         String      @unique @db.VarChar(100)
+  password_hash String      @db.VarChar(255)
+  role          String      @db.VarChar(20) // "OWNER" | "KASIR"
+  created_at    DateTime    @default(now())
+
+  riwayat_ai    RiwayatAI[]
+
+  @@map("Users")
+}
+
+// 2. Master Supplier (Sinkron 100% SQL_Dataset.sql)
+model MasterSupplier {
+  id_supplier               String                 @id @db.VarChar(10)
+  nama_supplier             String                 @db.VarChar(100)
+  nama_pic                  String                 @db.VarChar(100)
+  no_whatsapp               String                 @db.VarChar(25)
+  kota_asal                 String                 @db.VarChar(50)
+  spesialisasi_produk       String                 @db.VarChar(100)
+  daftar_barang_disetor     String                 @db.Text
+  persen_komisi_toko        Decimal                @db.Decimal(5, 4)
+  siklus_tagihan            String                 @db.VarChar(50)
+  rekening_pembayaran       String                 @db.VarChar(100)
+  total_batch_setor         Int                    @default(0)
+  total_qty_setor_pcs       Int                    @default(0)
+  total_qty_terjual_pcs     Int                    @default(0)
+  total_qty_sisa_pcs        Int                    @default(0)
+  total_tagihan_supplier_rp Int                    @default(0)
+  total_tagihan_terbayar_rp Int                    @default(0)
+  sisa_hutang_aktif_rp      Int                    @default(0)
+
+  batches                   KonsinyasiDanTagihan[]
+
+  @@map("Master_Supplier")
+}
+
+// 3. Batch Konsinyasi & Tagihan (Sinkron SQL_Dataset.sql + tgl_batas_ambil)
+model KonsinyasiDanTagihan {
+  no_batch               String          @id @db.VarChar(20)
+  periode_rekon          String          @db.VarChar(30)
+  id_supplier            String          @db.VarChar(10)
+  nama_supplier          String          @db.VarChar(100)
+  kode_sku               String          @db.VarChar(15)
+  nama_produk            String          @db.VarChar(100)
+  kategori               String          @db.VarChar(50)
+  tgl_setor_barang       DateTime        @db.Date
+  tgl_batas_ambil        DateTime?       @db.Date
+  qty_setor_awal         Int
+  qty_terjual_pos        Int             @default(0)
+  qty_retur_rusak        Int             @default(0)
+  qty_barang_sisa        Int             @default(0)
+  tindak_lanjut_sisa     String          @db.VarChar(50)
+  harga_setor_supplier   Int
+  harga_jual_pos         Int
+  komisi_toko_per_pcs    Int
+  total_tagihan_supplier Int             @default(0)
+  laba_komisi_toko       Int             @default(0)
+  tgl_kirim_tagihan      DateTime        @db.Date
+  tagihan_terbayar       Int             @default(0)
+  sisa_hutang_tagihan    Int             @default(0)
+  tgl_bayar_tagihan      DateTime?       @db.Date
+  metode_pembayaran      String          @db.VarChar(30)
+  status_tagihan         String          @db.VarChar(30)
+
+  supplier               MasterSupplier  @relation(fields: [id_supplier], references: [id_supplier], onUpdate: Cascade, onDelete: Restrict)
+  transaksi              DataTransaksi[]
+
+  @@index([id_supplier, status_tagihan], name: "idx_kon_supplier")
+  @@index([kode_sku, tgl_setor_barang], name: "idx_kon_produk_tgl")
+  @@map("Konsinyasi_dan_Tagihan")
+}
+
+// 4. Produk Reguler (Stok Milik Toko Sendiri - Pemisah Masalah Utama UMKM)
+model ProdukReguler {
+  id_produk    String          @id @db.VarChar(15) // Misal: REG-001
+  kode_sku     String          @unique @db.VarChar(15) // Misal: SKU-201
+  nama_produk  String          @db.VarChar(100)
+  kategori     String          @db.VarChar(50)
+  harga_beli   Int
+  harga_jual   Int
+  stok_aktif   Int             @default(0)
+  stok_minimum Int             @default(5)
+  updated_at   DateTime        @updatedAt
+
+  transaksi    DataTransaksi[]
+
+  @@map("Produk_Reguler")
+}
+
+// 5. Data Transaksi POS (Mendukung Konsinyasi, Reguler, & Multi-Item Struk)
+model DataTransaksi {
+  transaction_id    String                @id @db.VarChar(25)
+  kode_struk        String?               @db.VarChar(25)
+  tipe_stok         String                @default("KONSINYASI") @db.VarChar(15) // "KONSINYASI" | "REGULER"
+  no_batch          String?               @db.VarChar(20)
+  id_produk_reguler String?               @db.VarChar(15)
+  timestamp         DateTime              @default(now())
+  customer_id       String                @default("UMUM") @db.VarChar(15)
+  age               Int                   @default(0)
+  gender            String                @default("Tidak Disebutkan") @db.VarChar(20)
+  location          String                @default("Ponorogo") @db.VarChar(50)
+  kode_sku          String                @db.VarChar(15)
+  product_name      String                @db.VarChar(100)
+  category          String                @db.VarChar(50)
+  quantity          Int
+  unit_price        Int
+  discount_applied  Decimal               @default(0.00) @db.Decimal(5, 2)
+  payment_method    String                @db.VarChar(30)
+  total_amount      Int
+
+  batch             KonsinyasiDanTagihan? @relation(fields: [no_batch], references: [no_batch], onUpdate: Cascade, onDelete: Restrict)
+  produk_reguler    ProdukReguler?        @relation(fields: [id_produk_reguler], references: [id_produk], onUpdate: Cascade, onDelete: Restrict)
+
+  @@index([no_batch], name: "idx_trx_batch")
+  @@index([product_name, timestamp], name: "idx_trx_produk_waktu")
+  @@index([kode_struk], name: "idx_trx_struk")
+  @@map("Data_Transaksi")
+}
+
+// 6. Riwayat Hasil Layanan Gen AI (Wajib untuk Checklist Side Quest)
+model RiwayatAI {
+  id           Int      @id @default(autoincrement())
+  user_id      Int?
+  fitur        String   @db.VarChar(50) // "COPILOT_CHAT" | "EXPIRY_ALERT" | "SETTLEMENT_SUMMARY"
+  prompt_input String   @db.Text
+  hasil_ai     String   @db.Text
+  sumber       String   @db.VarChar(30) // "GEN_AI_API" | "FALLBACK_RULE_BASED"
+  status       String   @db.VarChar(20) // "SUCCESS" | "FALLBACK" | "ERROR"
+  created_at   DateTime @default(now())
+
+  user         User?    @relation(fields: [user_id], references: [id], onDelete: SetNull)
+
+  @@map("Riwayat_AI")
+}
