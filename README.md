@@ -3,7 +3,7 @@
 Aplikasi web kasir (Point of Sale) dan manajemen inventaris ganda untuk **UMKM Pusat Oleh-Oleh Maharani** guna memisahkan pencatatan **Stok Reguler (milik toko)** dan **Stok Konsinyasi (barang titipan pemasok lokal)** secara akurat, terintegrasi dengan analitik prediksi kuota (Data Science) dan asisten operasional berbasis AI (Gen AI).
 
 ## Permasalahan UMKM yang Diselesaikan
-Pemilik pusat oleh-oleh sebelumnya kesulitan karena pencatatan stok reguler dan barang titipan bercampur. Pencatatan barang titipan membutuhkan pelacakan khusus per kedatangan (*batch*): tanggal setor (*drop-off*), batas tanggal ambil, jumlah terjual, barang sisa/retur (*pick-up*), hingga kalkulasi tagihan bersih (*settlement*) untuk tiap mitra pemasok.
+Pemilik pusat oleh - oleh sebelumnya kesulitan karena pencatatan stok reguler dan barang titipan bercampur. Pencatatan barang titipan membutuhkan pelacakan khusus per kedatangan (*batch*): tanggal setor (*drop-off*), batas tanggal ambil, jumlah terjual, barang sisa/retur (*pick-up*), hingga kalkulasi tagihan bersih (*settlement*) untuk tiap mitra pemasok.
 
 ## Fitur Utama
 1. **Autentikasi & Hak Akses Nyata (JWT + Bcrypt):** Pemisahan peran **Owner** (akses penuh) dan **Kasir** (khusus operasional kasir POS).
