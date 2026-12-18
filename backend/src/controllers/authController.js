@@ -13,7 +13,7 @@ const login = async (req, res, next) => {
     if (!user) {
       return res.status(401).json({
         success: false,
-        message: "Email atau password salah.",
+        message: "Email atau kata sandi salah.",
       });
     }
 
@@ -21,7 +21,7 @@ const login = async (req, res, next) => {
     if (!isMatch) {
       return res.status(401).json({
         success: false,
-        message: "Email atau password salah.",
+        message: "Email atau kata sandi salah.",
       });
     }
 
@@ -38,7 +38,7 @@ const login = async (req, res, next) => {
 
     return res.status(200).json({
       success: true,
-      message: "Login berhasil.",
+      message: "Berhasil masuk ke aplikasi.",
       data: {
         token,
         user: {
@@ -84,10 +84,33 @@ const getMe = async (req, res, next) => {
   }
 };
 
+const getAllUsers = async (req, res, next) => {
+  try {
+    const users = await prisma.user.findMany({
+      orderBy: [{ role: "desc" }, { created_at: "asc" }],
+      select: {
+        id: true,
+        nama: true,
+        email: true,
+        role: true,
+        created_at: true,
+      },
+    });
+
+    return res.status(200).json({
+      success: true,
+      message: "Daftar akun pengguna berhasil diambil.",
+      total: users.length,
+      data: users,
+    });
+  } catch (err) {
+    next(err);
+  }
+};
+
 const registerUser = async (req, res, next) => {
   try {
     const { nama, email, password, role } = req.body;
-
     const password_hash = await bcrypt.hash(password, 10);
 
     const newUser = await prisma.user.create({
@@ -103,7 +126,7 @@ const registerUser = async (req, res, next) => {
 
     return res.status(201).json({
       success: true,
-      message: "Akun pengguna baru berhasil dibuat.",
+      message: `Akun baru "${newUser.nama}" (${newUser.role}) berhasil dibuat.`,
       data: newUser,
     });
   } catch (err) {
@@ -111,4 +134,69 @@ const registerUser = async (req, res, next) => {
   }
 };
 
-module.exports = { login, getMe, registerUser };
+const resetUserPassword = async (req, res, next) => {
+  try {
+    const userId = parseInt(req.params.id, 10);
+    if (Number.isNaN(userId)) {
+      return res.status(400).json({
+        success: false,
+        message: "ID akun tidak valid.",
+      });
+    }
+
+    const password_hash = await bcrypt.hash(req.body.password_baru, 10);
+
+    const updated = await prisma.user.update({
+      where: { id: userId },
+      data: { password_hash },
+      select: { id: true, nama: true, email: true, role: true },
+    });
+
+    return res.status(200).json({
+      success: true,
+      message: `Kata sandi untuk "${updated.nama}" berhasil diperbarui.`,
+      data: updated,
+    });
+  } catch (err) {
+    next(err);
+  }
+};
+
+const deleteUser = async (req, res, next) => {
+  try {
+    const userId = parseInt(req.params.id, 10);
+    if (Number.isNaN(userId)) {
+      return res.status(400).json({
+        success: false,
+        message: "ID akun tidak valid.",
+      });
+    }
+
+    if (userId === req.user.id) {
+      return res.status(400).json({
+        success: false,
+        message: "Anda tidak dapat menghapus akun Super Admin yang sedang aktif dipakai.",
+      });
+    }
+
+    await prisma.user.delete({
+      where: { id: userId },
+    });
+
+    return res.status(200).json({
+      success: true,
+      message: "Akun pengguna berhasil dihapus.",
+    });
+  } catch (err) {
+    next(err);
+  }
+};
+
+module.exports = {
+  login,
+  getMe,
+  getAllUsers,
+  registerUser,
+  resetUserPassword,
+  deleteUser,
+};

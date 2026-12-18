@@ -12,31 +12,36 @@ import RegularProductsPage from "./pages/RegularProductsPage";
 import ConsignmentPage from "./pages/ConsignmentPage";
 import SuppliersPage from "./pages/SuppliersPage";
 import SettlementPage from "./pages/SettlementPage";
+import UsersPage from "./pages/UsersPage";
 
 const PAGE_TITLES = {
   dashboard: {
-    title: "Dashboard Ringkasan, Prediksi & AI Copilot",
-    subtitle: "Pemisahan performa stok reguler toko dan stok konsinyasi mitra secara real-time",
+    title: "Beranda & Bantuan Toko",
+    subtitle: "Ringkasan stok toko sendiri, barang titipan, sisa hutang pemasok, dan asisten pintar",
   },
   pos: {
-    title: "Kasir Point of Sale (Multi-Item)",
-    subtitle: "Transaksi campuran stok reguler & konsinyasi dengan pemotongan stok otomatis",
+    title: "Mesin Kasir",
+    subtitle: "Catat belanja pembeli (bisa campur barang titipan dan barang toko) — stok otomatis berkurang",
   },
   regular: {
-    title: "Manajemen Produk Reguler (Stok Milik Toko)",
-    subtitle: "Kelola katalog produk sendiri, harga modal, harga jual, dan restock/opname",
+    title: "Barang Milik Toko",
+    subtitle: "Daftar produk yang dibeli atau diproduksi sendiri oleh toko beserta jumlah stoknya",
   },
   consignment: {
-    title: "Manajemen Batch Konsinyasi (Drop-off & Retur)",
-    subtitle: "Catat barang titipan masuk, batas tanggal ambil, dan pengambilan sisa/retur",
+    title: "Barang Titipan (Konsinyasi)",
+    subtitle: "Catat barang titipan baru yang datang dan catat barang sisa yang diambil kembali oleh pemasok",
   },
   suppliers: {
-    title: "Master Data Mitra Pemasok UMKM",
-    subtitle: "Daftar mitra konsinyasi, komisi toko, siklus tagihan, dan rekening pembayaran",
+    title: "Daftar Pemasok",
+    subtitle: "Data pemilik barang titipan, potongan komisi toko, jadwal bayar, dan nomor rekening",
   },
   settlement: {
-    title: "Rekonsiliasi & Pelunasan Tagihan Pemasok",
-    subtitle: "Hitung tagihan bersih per batch, catat cicilan/pelunasan, dan ekspor CSV",
+    title: "Tagihan Pemasok",
+    subtitle: "Hitung otomatis berapa rupiah yang wajib dibayarkan ke pemasok dan catat pembayarannya",
+  },
+  users: {
+    title: "Kelola Akun Pengguna (Super Admin)",
+    subtitle: "Tambah akun Pemilik Toko atau Kasir, atur ulang kata sandi, dan kelola akses masuk",
   },
 };
 
@@ -51,21 +56,21 @@ export default function App() {
   useEffect(() => {
     if (user?.role === "KASIR") {
       setActiveMenu("pos");
-    } else if (user?.role === "OWNER") {
+    } else if (user?.role === "OWNER" || user?.role === "SUPER_ADMIN") {
       setActiveMenu("dashboard");
     }
   }, [user]);
 
   const handleLogout = () => {
     logout();
-    showToast("Anda telah keluar dari sistem.", "info");
+    showToast("Anda berhasil keluar dari aplikasi.", "info");
   };
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-slate-100 flex flex-col items-center justify-center gap-3 text-slate-600">
-        <Loader2 size={32} className="animate-spin text-amber-500" />
-        <p className="text-sm font-medium">Memeriksa sesi login...</p>
+      <div className="min-h-screen bg-[#FAF8F5] flex flex-col items-center justify-center gap-3 text-stone-700">
+        <Loader2 size={36} className="animate-spin text-emerald-700" />
+        <p className="text-base font-semibold">Sedang menyiapkan aplikasi...</p>
       </div>
     );
   }
@@ -79,26 +84,29 @@ export default function App() {
     );
   }
 
+  const isSuperAdmin = user.role === "SUPER_ADMIN";
+  const isManager = user.role === "SUPER_ADMIN" || user.role === "OWNER";
   const currentHeader = PAGE_TITLES[activeMenu] || PAGE_TITLES.dashboard;
 
   return (
-    <div className="min-h-screen bg-slate-100 flex flex-col lg:flex-row text-slate-900">
+    <div className="min-h-screen bg-[#FAF8F5] flex flex-col lg:flex-row text-stone-900">
       <ToastContainer />
 
-      {/* Mobile Top Navbar */}
-      <div className="lg:hidden sticky top-0 z-30 bg-slate-900 text-white px-4 py-3 flex items-center justify-between shadow">
+      {/* Header Atas Khusus HP */}
+      <div className="lg:hidden sticky top-0 z-30 bg-emerald-800 text-white px-4 py-3.5 flex items-center justify-between shadow-md">
         <button
           onClick={() => setSidebarOpen(true)}
-          className="p-1.5 rounded-lg hover:bg-slate-800"
-          aria-label="Buka menu navigasi"
+          className="p-2 rounded-xl bg-emerald-700 hover:bg-emerald-600 inline-flex items-center gap-2 text-sm font-bold"
+          aria-label="Buka menu"
         >
           <Menu size={22} />
+          <span>Menu</span>
         </button>
-        <span className="font-bold text-sm">Maharani POS ({user.role})</span>
+        <span className="font-bold text-base">Kasir Maharani</span>
         <button
           onClick={() => setGuideOpen(true)}
-          className="p-1.5 rounded-lg text-amber-400 hover:bg-slate-800"
-          aria-label="Panduan penggunaan"
+          className="p-2 rounded-xl bg-amber-400 text-stone-950 font-bold"
+          aria-label="Cara pakai"
         >
           <BookOpen size={20} />
         </button>
@@ -115,21 +123,22 @@ export default function App() {
       />
 
       <main className="flex-1 min-w-0 p-4 sm:p-6 lg:p-8 overflow-y-auto">
-        <header className="mb-6">
-          <h1 className="text-xl sm:text-2xl font-bold text-slate-900">
+        <header className="mb-6 pb-4 border-b-2 border-stone-200">
+          <h1 className="text-2xl sm:text-3xl font-bold text-stone-900">
             {currentHeader.title}
           </h1>
-          <p className="text-xs sm:text-sm text-slate-500 mt-1">
+          <p className="text-sm sm:text-base text-stone-600 mt-1">
             {currentHeader.subtitle}
           </p>
         </header>
 
-        {activeMenu === "dashboard" && user.role === "OWNER" && <DashboardPage />}
+        {activeMenu === "dashboard" && isManager && <DashboardPage />}
         {activeMenu === "pos" && <PosPage />}
-        {activeMenu === "regular" && user.role === "OWNER" && <RegularProductsPage />}
-        {activeMenu === "consignment" && user.role === "OWNER" && <ConsignmentPage />}
-        {activeMenu === "suppliers" && user.role === "OWNER" && <SuppliersPage />}
-        {activeMenu === "settlement" && user.role === "OWNER" && <SettlementPage />}
+        {activeMenu === "regular" && isManager && <RegularProductsPage />}
+        {activeMenu === "consignment" && isManager && <ConsignmentPage />}
+        {activeMenu === "suppliers" && isManager && <SuppliersPage />}
+        {activeMenu === "settlement" && isManager && <SettlementPage />}
+        {activeMenu === "users" && isSuperAdmin && <UsersPage />}
       </main>
 
       <UserGuideModal

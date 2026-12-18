@@ -9,7 +9,23 @@ import {
   BookOpen,
   LogOut,
   X,
+  ShieldCheck,
 } from "lucide-react";
+
+const ROLE_DISPLAY = {
+  SUPER_ADMIN: {
+    label: "Super Admin",
+    badgeClass: "bg-emerald-100 text-emerald-900 border-emerald-400",
+  },
+  OWNER: {
+    label: "Pemilik Toko",
+    badgeClass: "bg-amber-100 text-amber-950 border-amber-400",
+  },
+  KASIR: {
+    label: "Kasir",
+    badgeClass: "bg-blue-100 text-blue-950 border-blue-400",
+  },
+};
 
 export default function Sidebar({
   user,
@@ -20,20 +36,32 @@ export default function Sidebar({
   onOpenGuide,
   onLogout,
 }) {
-  const ownerMenus = [
-    { id: "dashboard", label: "Dashboard & AI Copilot", icon: LayoutDashboard },
-    { id: "pos", label: "Kasir POS (Multi-Item)", icon: ShoppingCart },
-    { id: "regular", label: "Produk Reguler (Toko)", icon: Package },
-    { id: "consignment", label: "Konsinyasi & Batch", icon: PackageCheck },
-    { id: "suppliers", label: "Master Supplier", icon: Users },
-    { id: "settlement", label: "Rekonsiliasi & Tagihan", icon: FileSpreadsheet },
+  const managerMenus = [
+    { id: "dashboard", label: "Beranda & Bantuan", icon: LayoutDashboard },
+    { id: "pos", label: "Mesin Kasir", icon: ShoppingCart },
+    { id: "regular", label: "Barang Milik Toko", icon: Package },
+    { id: "consignment", label: "Barang Titipan", icon: PackageCheck },
+    { id: "suppliers", label: "Daftar Pemasok", icon: Users },
+    { id: "settlement", label: "Tagihan Pemasok", icon: FileSpreadsheet },
+  ];
+
+  const superAdminMenus = [
+    ...managerMenus,
+    { id: "users", label: "Kelola Akun", icon: ShieldCheck },
   ];
 
   const kasirMenus = [
-    { id: "pos", label: "Kasir POS (Multi-Item)", icon: ShoppingCart },
+    { id: "pos", label: "Mesin Kasir", icon: ShoppingCart },
   ];
 
-  const menus = user?.role === "OWNER" ? ownerMenus : kasirMenus;
+  let menus = kasirMenus;
+  if (user?.role === "SUPER_ADMIN") menus = superAdminMenus;
+  else if (user?.role === "OWNER") menus = managerMenus;
+
+  const roleInfo = ROLE_DISPLAY[user?.role] || {
+    label: user?.role || "Pengguna",
+    badgeClass: "bg-stone-100 text-stone-800 border-stone-300",
+  };
 
   const handleSelectMenu = (id) => {
     setActiveMenu(id);
@@ -41,35 +69,40 @@ export default function Sidebar({
   };
 
   const sidebarContent = (
-    <div className="flex flex-col h-full bg-slate-900 text-slate-100 w-64">
-      <div className="p-5 border-b border-slate-800 flex items-center justify-between">
+    <div className="flex flex-col h-full bg-white text-stone-900 w-72">
+      {/* Logo Toko */}
+      <div className="p-5 bg-emerald-800 text-white flex items-center justify-between">
         <div className="flex items-center gap-3">
-          <div className="bg-amber-500 p-2 rounded-lg text-slate-950">
-            <Store size={20} />
+          <div className="bg-amber-400 p-2.5 rounded-xl text-stone-950">
+            <Store size={22} />
           </div>
           <div>
-            <h1 className="font-bold text-base tracking-tight">Maharani POS</h1>
-            <p className="text-xs text-slate-400">Reguler & Konsinyasi</p>
+            <h1 className="font-bold text-lg leading-tight">Kasir Maharani</h1>
+            <p className="text-xs text-emerald-100">Toko & Barang Titipan</p>
           </div>
         </div>
         <button
           onClick={onClose}
-          className="lg:hidden p-1 text-slate-400 hover:text-white"
+          className="lg:hidden p-1.5 text-emerald-100 hover:text-white"
           aria-label="Tutup menu"
         >
-          <X size={20} />
+          <X size={24} />
         </button>
       </div>
 
-      <div className="px-5 py-3.5 border-b border-slate-800 bg-slate-950/40">
-        <p className="text-xs font-semibold text-white truncate">{user?.nama}</p>
-        <p className="text-[11px] text-slate-400 truncate">{user?.email}</p>
-        <span className="inline-block mt-1.5 text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded bg-amber-500/20 text-amber-400 border border-amber-500/30">
-          {user?.role}
+      {/* Info Pengguna Aktif */}
+      <div className="px-5 py-4 border-b-2 border-stone-200 bg-stone-50">
+        <p className="text-base font-bold text-stone-900 truncate">{user?.nama}</p>
+        <p className="text-xs text-stone-600 truncate mt-0.5">{user?.email}</p>
+        <span
+          className={`inline-block mt-2 text-xs font-bold px-3 py-1 rounded-full border ${roleInfo.badgeClass}`}
+        >
+          {roleInfo.label}
         </span>
       </div>
 
-      <nav className="flex-1 p-3.5 space-y-1 overflow-y-auto">
+      {/* Daftar Menu Besar & Mudah Dibaca */}
+      <nav className="flex-1 p-3.5 space-y-1.5 overflow-y-auto">
         {menus.map((item) => {
           const Icon = item.icon;
           const isActive = activeMenu === item.id;
@@ -77,42 +110,39 @@ export default function Sidebar({
             <button
               key={item.id}
               onClick={() => handleSelectMenu(item.id)}
-              className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-lg text-sm transition text-left ${
+              className={`w-full flex items-center gap-3.5 px-4 py-3.5 rounded-xl text-base transition text-left ${
                 isActive
-                  ? "bg-slate-800 text-amber-400 font-semibold border border-slate-700"
-                  : "text-slate-300 hover:bg-slate-800/60 hover:text-white"
+                  ? "bg-emerald-700 text-white font-bold shadow-sm"
+                  : "text-stone-800 font-semibold hover:bg-stone-100"
               }`}
             >
-              <Icon size={18} className="shrink-0" />
+              <Icon size={21} className="shrink-0" />
               <span className="truncate">{item.label}</span>
             </button>
           );
         })}
       </nav>
 
-      <div className="p-3.5 border-t border-slate-800 space-y-2">
+      {/* Tombol Panduan & Keluar */}
+      <div className="p-4 border-t-2 border-stone-200 bg-stone-50 space-y-2.5">
         <button
           onClick={() => {
             onClose();
             onOpenGuide();
           }}
-          className="w-full flex items-center gap-2.5 px-3.5 py-2 rounded-lg text-xs font-medium bg-slate-800 hover:bg-slate-700 text-amber-300 transition"
+          className="w-full flex items-center justify-center gap-2 px-4 py-3 rounded-xl text-sm font-bold bg-amber-100 hover:bg-amber-200 text-amber-950 border border-amber-300 transition"
         >
-          <BookOpen size={15} />
-          <span>Panduan Penggunaan UMKM</span>
+          <BookOpen size={18} />
+          <span>Cara Pakai Aplikasi</span>
         </button>
 
         <button
           onClick={onLogout}
-          className="w-full flex items-center gap-2.5 px-3.5 py-2 rounded-lg text-xs font-medium text-rose-300 hover:bg-rose-500/10 hover:text-rose-200 transition"
+          className="w-full flex items-center justify-center gap-2 px-4 py-3 rounded-xl text-sm font-bold bg-red-50 hover:bg-red-100 text-red-800 border border-red-200 transition"
         >
-          <LogOut size={15} />
+          <LogOut size={18} />
           <span>Keluar Akun</span>
         </button>
-
-        <p className="text-[11px] text-slate-500 pt-1 px-1">
-          Tim Capstone A26-CS097
-        </p>
       </div>
     </div>
   );
@@ -120,7 +150,7 @@ export default function Sidebar({
   return (
     <>
       {/* Desktop Sidebar */}
-      <aside className="hidden lg:flex lg:shrink-0 border-r border-slate-800 sticky top-0 h-screen">
+      <aside className="hidden lg:flex lg:shrink-0 border-r-2 border-stone-200 sticky top-0 h-screen">
         {sidebarContent}
       </aside>
 
@@ -128,11 +158,11 @@ export default function Sidebar({
       {isOpen && (
         <div className="fixed inset-0 z-40 lg:hidden flex">
           <div
-            className="fixed inset-0 bg-slate-950/60"
+            className="fixed inset-0 bg-stone-950/60"
             onClick={onClose}
             aria-hidden="true"
           />
-          <div className="relative z-50 flex h-full">{sidebarContent}</div>
+          <div className="relative z-50 flex h-full shadow-2xl">{sidebarContent}</div>
         </div>
       )}
     </>

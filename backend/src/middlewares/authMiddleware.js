@@ -6,7 +6,7 @@ const authenticate = (req, res, next) => {
   if (!authHeader || !authHeader.startsWith("Bearer ")) {
     return res.status(401).json({
       success: false,
-      message: "Akses ditolak. Token autentikasi tidak ditemukan.",
+      message: "Akses ditolak. Silakan masuk menggunakan akun Anda terlebih dahulu.",
     });
   }
 
@@ -19,19 +19,27 @@ const authenticate = (req, res, next) => {
   } catch (err) {
     return res.status(401).json({
       success: false,
-      message: "Token tidak valid atau sudah kedaluwarsa. Silakan login ulang.",
+      message: "Sesi login sudah habis atau tidak valid. Silakan masuk ulang.",
     });
   }
 };
 
 const authorizeRoles = (...allowedRoles) => (req, res, next) => {
-  if (!req.user || !allowedRoles.includes(req.user.role)) {
-    return res.status(403).json({
+  if (!req.user) {
+    return res.status(401).json({
       success: false,
-      message: `Akses dilarang. Fitur ini hanya untuk peran: ${allowedRoles.join(", ")}.`,
+      message: "Sesi login tidak ditemukan.",
     });
   }
-  next();
+
+  if (req.user.role === "SUPER_ADMIN" || allowedRoles.includes(req.user.role)) {
+    return next();
+  }
+
+  return res.status(403).json({
+    success: false,
+    message: `Akses dilarang. Fitur ini hanya untuk peran: ${allowedRoles.join(", ")}.`,
+  });
 };
 
 module.exports = { authenticate, authorizeRoles };
