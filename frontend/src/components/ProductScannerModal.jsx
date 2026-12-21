@@ -1,7 +1,8 @@
-import { useState, useRef } from "react";
+import { useState, useRef, useEffect, useCallback } from "react";
 import {
   X,
   Camera,
+  CameraOff,
   Upload,
   QrCode,
   Search,
@@ -9,6 +10,7 @@ import {
   CheckCircle2,
   AlertTriangle,
   Plus,
+  Aperture,
 } from "lucide-react";
 import {
   predictProductByPhoto,
@@ -17,7 +19,7 @@ import {
 } from "../api/scanClient";
 import { formatRupiah, formatTanggal } from "../utils/formatters";
 
-// Contoh barcode dummy dari products.csv (untuk memudahkan uji coba & demo)
+// Contoh barcode dummy dari products.csv (untuk uji coba & demo)
 const DEMO_BARCODES = [
   { code: "8990000000020", label: "Brem Madiun (SKU-102)" },
   { code: "8990000000051", label: "Jenang Mirah (SKU-105)" },
@@ -45,6 +47,20 @@ const findLiveCatalogMatches = (recognizedName, catalog) => {
   });
 };
 
+const getCameraErrorMessage = (err) => {
+  if (!err) return "Kamera tidak dapat dibuka.";
+  if (err.name === "NotAllowedError" || err.name === "PermissionDeniedError") {
+    return "Izin kamera ditolak browser. Klik ikon gembok/kamera di samping alamat website (URL), ubah Kamera menjadi Izinkan (Allow), lalu coba lagi.";
+  }
+  if (err.name === "NotFoundError" || err.name === "DevicesNotFoundError") {
+    return "Kamera tidak ditemukan di perangkat ini. Pastikan webcam terpasang atau gunakan tombol Pilih Gambar File.";
+  }
+  if (err.name === "NotReadableError" || err.name === "TrackStartError") {
+    return "Kamera sedang dipakai aplikasi lain (misalnya Zoom, Meet, atau aplikasi Kamera Windows). Tutup aplikasi tersebut lalu coba lagi.";
+  }
+  return `Gagal menyalakan kamera: ${err.message || "Coba muat ulang halaman."}`;
+};
+
 export default function ProductScannerModal({
   isOpen,
   onClose,
@@ -58,37 +74,149 @@ export default function ProductScannerModal({
   const [previewUrl, setPreviewUrl] = useState("");
   const [barcodeInput, setBarcodeInput] = useState("");
 
-  const cameraInputRef = useRef(null);
+  // State Kamera Live (WebRTC)
+  const [cameraActive, setCameraActive] = useState(false);
+  const [cameraStarting, setCameraStarting] = useState(false);
+
+  const videoRef = useRef(null);
+  const streamRef = useRef(null);
   const galleryInputRef = useRef(null);
+
+  const stopCamera = useCallback(() => {
+    if (streamRef.current) {
+      streamRef.current.getTracks().forEach((track) => track.stop());
+      streamRef.current = null;
+    }
+    if (videoRef.current) {
+      videoRef.current.srcObject = null;
+    }
+    setCameraActive(false);
+    setCameraStarting(false);
+  }, []);
+
+  const resetResultState = useCallback(() => {
+    setErrorMsg("");
+    setResult(null);
+    setPreviewUrl((prev) => {
+      if (prev) URL.revokeObjectURL(prev);
+      return "";
+    });
+  }, []);
+
+  // Tempelkan stream ke elemen <video> begitu elemennya tampil di DOM
+  useEffect(() => {
+    if (cameraActive && videoRef.current && streamRef.current) {
+      videoRef.current.srcObject = streamRef.current;
+      videoRef.current.play().catch(() => {});
+    }
+  }, [cameraActive]);
+
+  // Matikan kamera otomatis saat modal ditutup atau komponen di-unmount
+  useEffect(() => {
+    if (!isOpen) {
+      stopCamera();
+    }
+    return () => {
+      stopCamera();
+    };
+  }, [isOpen, stopCamera]);
 
   if (!isOpen) return null;
 
-  const resetState = () => {
-    setErrorMsg("");
-    setResult(null);
-    if (previewUrl) {
-      URL.revokeObjectURL(previewUrl);
-      setPreviewUrl("");
+  const startCamera = async () => {
+    resetResultState();
+    stopCamera();
+
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      setErrorMsg(
+        "Browser tidak mendukung kamera langsung di alamat ini. Pastikan website dibuka lewat HTTPS (Vercel) atau localhost."
+      );
+      return;
+    }
+
+    setCameraStarting(true);
+    try {
+      let stream;
+      try {
+        // Prioritaskan kamera belakang di HP, otomatis jatuh ke webcam di laptop
+        stream = await navigator.mediaDevices.getUserMedia({
+          video: {
+            facingMode: { ideal: "environment" },
+            width: { ideal: 1280 },
+            height: { ideal: 720 },
+          },
+          audio: false,
+        });
+      } catch {
+        // Fallback paling aman jika perangkat menolak constraint resolusi/facingMode
+        stream = await navigator.mediaDevices.getUserMedia({
+          video: true,
+          audio: false,
+        });
+      }
+
+      streamRef.current = stream;
+      setCameraActive(true);
+    } catch (err) {
+      setErrorMsg(getCameraErrorMessage(err));
+    } finally {
+      setCameraStarting(false);
     }
   };
 
-  const handlePhotoFile = async (e) => {
-    const file = e.target.files?.[0];
-    e.target.value = "";
-    if (!file) return;
-
-    resetState();
-    setPreviewUrl(URL.createObjectURL(file));
+  const runPhotoPrediction = async (fileOrBlob) => {
+    setErrorMsg("");
+    setResult(null);
+    setPreviewUrl((prev) => {
+      if (prev) URL.revokeObjectURL(prev);
+      return URL.createObjectURL(fileOrBlob);
+    });
     setLoading(true);
 
     try {
-      const data = await predictProductByPhoto(file);
+      const data = await predictProductByPhoto(fileOrBlob);
       setResult(data);
     } catch (err) {
       setErrorMsg(getScanErrorMessage(err));
     } finally {
       setLoading(false);
     }
+  };
+
+  const captureFromCamera = () => {
+    const video = videoRef.current;
+    if (!video || video.videoWidth === 0 || video.videoHeight === 0) {
+      setErrorMsg("Kamera belum siap. Tunggu 1–2 detik sampai gambar muncul, lalu jepret lagi.");
+      return;
+    }
+
+    const canvas = document.createElement("canvas");
+    canvas.width = video.videoWidth;
+    canvas.height = video.videoHeight;
+    const ctx = canvas.getContext("2d");
+    ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+
+    canvas.toBlob(
+      (blob) => {
+        if (!blob) {
+          setErrorMsg("Gagal menangkap gambar dari kamera. Silakan coba lagi.");
+          return;
+        }
+        stopCamera();
+        runPhotoPrediction(blob);
+      },
+      "image/jpeg",
+      0.9
+    );
+  };
+
+  const handleGalleryFile = (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+
+    stopCamera();
+    runPhotoPrediction(file);
   };
 
   const handleBarcodeSearch = async (e, overrideCode = null) => {
@@ -114,6 +242,12 @@ export default function ProductScannerModal({
     }
   };
 
+  const handleCloseModal = () => {
+    stopCamera();
+    resetResultState();
+    onClose();
+  };
+
   const liveMatches = result?.found
     ? findLiveCatalogMatches(result.name, catalog)
     : [];
@@ -126,15 +260,12 @@ export default function ProductScannerModal({
           <div>
             <h2 className="font-bold text-xl">Scan Produk (AI & Barcode)</h2>
             <p className="text-sm text-emerald-100 mt-0.5">
-              Kenali barang dengan foto atau barcode, lalu masukkan ke kasir
+              Kenali barang dengan kamera atau barcode, lalu masukkan ke kasir
             </p>
           </div>
           <button
             type="button"
-            onClick={() => {
-              resetState();
-              onClose();
-            }}
+            onClick={handleCloseModal}
             className="p-2 rounded-xl bg-emerald-700 hover:bg-emerald-600 text-white"
             aria-label="Tutup scanner"
           >
@@ -148,7 +279,7 @@ export default function ProductScannerModal({
             type="button"
             onClick={() => {
               setMode("PHOTO");
-              resetState();
+              resetResultState();
             }}
             className={`py-3 px-4 rounded-xl text-base font-bold flex items-center justify-center gap-2 border-2 transition ${
               mode === "PHOTO"
@@ -157,13 +288,14 @@ export default function ProductScannerModal({
             }`}
           >
             <Camera size={20} />
-            <span>Scan Foto</span>
+            <span>Scan Kamera</span>
           </button>
           <button
             type="button"
             onClick={() => {
+              stopCamera();
               setMode("BARCODE");
-              resetState();
+              resetResultState();
             }}
             className={`py-3 px-4 rounded-xl text-base font-bold flex items-center justify-center gap-2 border-2 transition ${
               mode === "BARCODE"
@@ -180,16 +312,38 @@ export default function ProductScannerModal({
         <div className="p-5 overflow-y-auto space-y-5 flex-1">
           {mode === "PHOTO" ? (
             <div className="space-y-4">
+              {/* Tombol Buka/Tutup Kamera & Upload File */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <button
-                  type="button"
-                  disabled={loading}
-                  onClick={() => cameraInputRef.current?.click()}
-                  className="py-4 px-4 bg-amber-400 hover:bg-amber-500 disabled:bg-stone-200 text-stone-950 font-bold text-base rounded-2xl flex items-center justify-center gap-2.5 border-2 border-amber-500 transition"
-                >
-                  <Camera size={22} />
-                  <span>Ambil Foto Kamera</span>
-                </button>
+                {!cameraActive ? (
+                  <button
+                    type="button"
+                    disabled={loading || cameraStarting}
+                    onClick={startCamera}
+                    className="py-4 px-4 bg-amber-400 hover:bg-amber-500 disabled:bg-stone-200 text-stone-950 font-bold text-base rounded-2xl flex items-center justify-center gap-2.5 border-2 border-amber-500 transition"
+                  >
+                    {cameraStarting ? (
+                      <>
+                        <Loader2 size={22} className="animate-spin" />
+                        <span>Membuka Kamera...</span>
+                      </>
+                    ) : (
+                      <>
+                        <Camera size={22} />
+                        <span>Buka Kamera Live</span>
+                      </>
+                    )}
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={stopCamera}
+                    className="py-4 px-4 bg-red-100 hover:bg-red-200 text-red-900 font-bold text-base rounded-2xl flex items-center justify-center gap-2.5 border-2 border-red-300 transition"
+                  >
+                    <CameraOff size={22} />
+                    <span>Matikan Kamera</span>
+                  </button>
+                )}
+
                 <button
                   type="button"
                   disabled={loading}
@@ -202,29 +356,48 @@ export default function ProductScannerModal({
               </div>
 
               <input
-                ref={cameraInputRef}
-                type="file"
-                accept="image/*"
-                capture="environment"
-                onChange={handlePhotoFile}
-                className="hidden"
-              />
-              <input
                 ref={galleryInputRef}
                 type="file"
                 accept="image/*"
-                onChange={handlePhotoFile}
+                onChange={handleGalleryFile}
                 className="hidden"
               />
 
+              {/* Layar Preview Kamera Live */}
+              {cameraActive && (
+                <div className="space-y-3">
+                  <div className="relative rounded-2xl overflow-hidden bg-stone-950 border-2 border-emerald-700 aspect-video flex items-center justify-center">
+                    <video
+                      ref={videoRef}
+                      autoPlay
+                      playsInline
+                      muted
+                      className="w-full h-full object-cover"
+                    />
+                    <span className="absolute top-3 left-3 px-3 py-1 rounded-full bg-emerald-700/90 text-white text-xs font-bold">
+                      Kamera Aktif — Arahkan ke Produk
+                    </span>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={captureFromCamera}
+                    className="w-full py-4 px-5 bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-lg rounded-2xl flex items-center justify-center gap-2.5 shadow-md transition"
+                  >
+                    <Aperture size={24} />
+                    <span>Jepret & Scan Produk Sekarang</span>
+                  </button>
+                </div>
+              )}
+
               <p className="text-sm text-stone-600 bg-stone-50 p-3 rounded-xl border border-stone-200">
-                <strong>Catatan:</strong> Model foto AI saat ini mengenali 7 produk utama
-                (Brem Madiun, Jenang Mirah, Kopi Bubuk Robusta, Kripik Pisang Coklat,
-                Kripik Tempe, Sambal Pecel, Sari Apel). Untuk produk lainnya, gunakan tab{" "}
+                <strong>Catatan:</strong> Model foto AI mengenali 7 produk utama (Brem
+                Madiun, Jenang Mirah, Kopi Bubuk Robusta, Kripik Pisang Coklat, Kripik
+                Tempe, Sambal Pecel, Sari Apel). Untuk produk lainnya, gunakan tab{" "}
                 <strong>Scan Barcode</strong>.
               </p>
 
-              {previewUrl && (
+              {previewUrl && !cameraActive && (
                 <div className="flex justify-center">
                   <img
                     src={previewUrl}
@@ -295,7 +468,7 @@ export default function ProductScannerModal({
             </div>
           )}
 
-          {/* Pesan Error Koneksi */}
+          {/* Pesan Error */}
           {errorMsg && !loading && (
             <div className="p-4 rounded-2xl bg-red-50 border-2 border-red-300 text-red-900 flex items-start gap-2.5 text-sm font-medium">
               <AlertTriangle size={20} className="shrink-0 mt-0.5 text-red-700" />
@@ -408,8 +581,7 @@ export default function ProductScannerModal({
                               type="button"
                               onClick={() => {
                                 onSelectProduct(item);
-                                resetState();
-                                onClose();
+                                handleCloseModal();
                               }}
                               className="px-4 py-3 bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-sm rounded-xl inline-flex items-center justify-center gap-1.5 shrink-0"
                             >
